@@ -609,6 +609,11 @@ app.use(router.routes());
 app.use(router.allowedMethods());
 ```
 
+The `Allow` header only contains methods registered by that router on the
+matched path, including the implicit `HEAD` support provided by `GET` routes.
+When multiple routers match the same path, each `allowedMethods()` middleware
+ignores layers owned by the other routers.
+
 **With custom error handling:**
 
 ```javascript

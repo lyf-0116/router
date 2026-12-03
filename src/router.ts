@@ -340,6 +340,7 @@ class RouterImplementation<
     ) {
       const nestedLayer = clonedRouter.stack[routeIndex];
       const clonedLayer = this._cloneLayer(nestedLayer);
+      clonedLayer.router = this;
 
       if (mountPath && typeof mountPath === 'string') {
         clonedLayer.setPrefix(mountPath);
@@ -394,6 +395,8 @@ class RouterImplementation<
         // Deep clone arrays and objects to avoid shared references
         stack: [...sourceLayer.stack],
         methods: [...sourceLayer.methods],
+        _explicitMethods: [...sourceLayer._explicitMethods],
+        _implicitMethods: [...sourceLayer._implicitMethods],
         paramNames: [...sourceLayer.paramNames],
         opts: { ...sourceLayer.opts }
       }
@@ -865,8 +868,6 @@ class RouterImplementation<
   allowedMethods(
     options: AllowedMethodsOptions = {}
   ): RouterMiddleware<StateT, ContextT> {
-    const implementedMethods = this.methods;
-
     return (
       context: ParameterizedContext<
         StateT,
@@ -876,32 +877,52 @@ class RouterImplementation<
     ) => {
       const routerContext = context as RouterContext<StateT, ContextT>;
       return next().then(() => {
-        if (!this._shouldProcessAllowedMethods(routerContext)) {
-          return;
-        }
-
-        // Safe access since _shouldProcessAllowedMethods validates matched exists
-        const matchedRoutes = routerContext.matched || [];
+        const implementedMethods = this.methods;
+        const matchedRoutes = this._getOwnedMatchedRoutes(routerContext);
         const allowedMethods = this._collectAllowedMethods(matchedRoutes);
         const allowedMethodsList = Object.keys(allowedMethods);
 
         // Normalize method to uppercase for comparison
         const requestMethod = context.method.toUpperCase();
-        if (!implementedMethods.includes(requestMethod)) {
-          this._handleNotImplemented(
-            routerContext,
-            allowedMethodsList,
-            options
-          );
+        const isImplemented = implementedMethods.includes(requestMethod);
+        const hasMatchedPath = matchedRoutes.length > 0;
+        const hasMatchedRoute = matchedRoutes.some(
+          (route) =>
+            route.methods.length > 0 && route.methods.includes(requestMethod)
+        );
+        const hasUnhandledResponse =
+          !routerContext.status || routerContext.status === 404;
+
+        if (!isImplemented) {
+          if (hasMatchedRoute || hasUnhandledResponse) {
+            this._handleNotImplemented(
+              routerContext,
+              allowedMethodsList,
+              options
+            );
+          }
+
           return;
         }
 
-        if (requestMethod === 'OPTIONS' && allowedMethodsList.length > 0) {
+        if (!hasMatchedPath) {
+          return;
+        }
+
+        if (
+          requestMethod === 'OPTIONS' &&
+          !hasMatchedRoute &&
+          allowedMethodsList.length > 0
+        ) {
           this._handleOptionsRequest(routerContext, allowedMethodsList);
           return;
         }
 
-        if (allowedMethodsList.length > 0 && !allowedMethods[requestMethod]) {
+        if (
+          hasUnhandledResponse &&
+          allowedMethodsList.length > 0 &&
+          !allowedMethods[requestMethod]
+        ) {
           this._handleMethodNotAllowed(
             routerContext,
             allowedMethodsList,
@@ -913,13 +934,13 @@ class RouterImplementation<
   }
 
   /**
-   * Check if we should process allowed methods
+   * Get matched layers owned by this router.
    * @private
    */
-  private _shouldProcessAllowedMethods(
+  private _getOwnedMatchedRoutes(
     context: RouterContext<StateT, ContextT>
-  ): boolean {
-    return !!(context.matched && (!context.status || context.status === 404));
+  ): Layer<StateT, ContextT>[] {
+    return (context.matched || []).filter((route) => route.router === this);
   }
 
   /**
@@ -932,7 +953,11 @@ class RouterImplementation<
     const allowedMethods: Record<string, string> = {};
 
     for (const route of matchedRoutes) {
-      for (const method of route.methods) {
+      for (const method of route._implicitMethods) {
+        allowedMethods[method] = method;
+      }
+
+      for (const method of route._explicitMethods) {
         allowedMethods[method] = method;
       }
     }
@@ -1149,6 +1174,7 @@ class RouterImplementation<
       middleware,
       mergedOptions
     );
+    routeLayer.router = this;
 
     if (this.opts.prefix) {
       routeLayer.setPrefix(this.opts.prefix);

@@ -1021,6 +1021,102 @@ it('allowedMethods check if flow (allowedArr.length)', async () => {
   await request(http.createServer(app.callback())).get('/users').expect(404);
 });
 
+it('only lists methods registered on the path by this router', async () => {
+  const app = new Koa();
+  const firstRouter = new Router();
+  const secondRouter = new Router();
+
+  firstRouter.get('/resource', () => {});
+  secondRouter.delete('/resource', () => {});
+
+  app.use(firstRouter.routes());
+  app.use(secondRouter.routes());
+  app.use(firstRouter.allowedMethods());
+
+  const res = await request(http.createServer(app.callback()))
+    .options('/resource')
+    .expect(200);
+
+  assert.strictEqual(res.header.allow, 'HEAD, GET');
+});
+
+it('keeps nested mounted routes owned by the mounting router', async () => {
+  const app = new Koa();
+  const parentRouter = new Router();
+  const nestedRouter = new Router();
+
+  parentRouter.get('/v1/item', () => {});
+  nestedRouter.delete('/item', () => {});
+  parentRouter.use('/v1', nestedRouter.routes());
+
+  app.use(parentRouter.routes());
+  app.use(parentRouter.allowedMethods());
+
+  const res = await request(http.createServer(app.callback()))
+    .options('/v1/item')
+    .expect(200);
+
+  assert.strictEqual(res.header.allow, 'HEAD, GET, DELETE');
+  assert.strictEqual(parentRouter.stack[1].router, parentRouter);
+  assert.strictEqual(nestedRouter.stack[0].router, nestedRouter);
+});
+
+it('keeps the outer Allow header when routers are mounted in sequence', async () => {
+  const app = new Koa();
+  const outerRouter = new Router();
+  const innerRouter = new Router();
+
+  outerRouter.get('/resource', () => {});
+  innerRouter.delete('/resource', () => {});
+
+  app.use(outerRouter.routes());
+  app.use(outerRouter.allowedMethods());
+  app.use(innerRouter.routes());
+  app.use(innerRouter.allowedMethods());
+
+  const res = await request(http.createServer(app.callback()))
+    .options('/resource')
+    .expect(200);
+
+  assert.strictEqual(res.header.allow, 'HEAD, GET');
+});
+
+it('returns 501 for a registered method outside the implemented methods', async () => {
+  const app = new Koa();
+  const router = new Router({ methods: ['GET', 'POST'] });
+
+  router.register('/resource', ['PURGE'], (ctx, next) => {
+    ctx.status = 200;
+    ctx.body = 'handled';
+    return next();
+  });
+
+  app.use(router.routes());
+  app.use(router.allowedMethods());
+
+  await request(http.createServer(app.callback()))
+    .purge('/resource')
+    .expect(501);
+});
+
+it('does not replace an explicit OPTIONS response with 404 status', async () => {
+  const app = new Koa();
+  const router = new Router();
+
+  router.get('/resource', () => {});
+  router.options('/resource', (ctx) => {
+    ctx.status = 404;
+    ctx.body = 'business response';
+  });
+
+  app.use(router.routes());
+  app.use(router.allowedMethods());
+
+  await request(http.createServer(app.callback()))
+    .options('/resource')
+    .expect(404, 'business response');
+});
+
 [
   ['set at construction', '/v1'],
   ['set after registration', undefined]

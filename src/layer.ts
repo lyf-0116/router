@@ -46,6 +46,21 @@ export default class Layer<
   opts: LayerOptions;
   name: string | undefined;
   methods: string[];
+  /**
+   * Methods explicitly registered for this layer.
+   * @internal
+   */
+  _explicitMethods: string[];
+  /**
+   * Methods added by the router to support a registered method.
+   * @internal
+   */
+  _implicitMethods: string[];
+  /**
+   * Router instance that owns this layer.
+   * @internal
+   */
+  router?: unknown;
   paramNames: Key[];
   stack: Array<
     | RouterMiddleware<StateT, ContextT, BodyT>
@@ -74,7 +89,10 @@ export default class Layer<
     this.opts = options;
     this.name = this.opts.name || undefined;
 
-    this.methods = this._normalizeHttpMethods(methods);
+    const normalizedMethods = this._normalizeHttpMethods(methods);
+    this.methods = normalizedMethods.methods;
+    this._explicitMethods = normalizedMethods.explicitMethods;
+    this._implicitMethods = normalizedMethods.implicitMethods;
 
     this.stack = this._normalizeAndValidateMiddleware(
       middleware,
@@ -91,19 +109,31 @@ export default class Layer<
    * Normalize HTTP methods and add automatic HEAD support for GET
    * @private
    */
-  private _normalizeHttpMethods(methods: string[]): string[] {
+  private _normalizeHttpMethods(methods: string[]): {
+    methods: string[];
+    explicitMethods: string[];
+    implicitMethods: string[];
+  } {
     const normalizedMethods: string[] = [];
+    const explicitMethods: string[] = [];
+    const implicitMethods: string[] = [];
 
     for (const method of methods) {
       const upperMethod = method.toUpperCase();
       normalizedMethods.push(upperMethod);
+      explicitMethods.push(upperMethod);
 
       if (upperMethod === 'GET') {
         normalizedMethods.unshift('HEAD');
+        implicitMethods.push('HEAD');
       }
     }
 
-    return normalizedMethods;
+    return {
+      methods: normalizedMethods,
+      explicitMethods,
+      implicitMethods
+    };
   }
 
   /**
