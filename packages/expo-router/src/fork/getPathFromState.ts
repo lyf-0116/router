@@ -15,6 +15,7 @@ import {
   matchDynamicName,
   matchGroupName,
 } from "../matchers";
+import { HASH_PARAM } from "./getStateFromPath";
 
 type Options<ParamList extends object> = {
   initialRouteName?: string;
@@ -414,8 +415,15 @@ function getPathFromResolvedState(
             delete focusedParams[param];
           }
         }
+        // The hash is rendered as a fragment, not a query string entry.
+        delete (focusedParams as Record<string, unknown>)[HASH_PARAM];
 
-        const query = queryString.stringify(focusedParams, { sort: false });
+        // Values are already percent-encoded in the navigation state; encoding
+        // them again would turn `%25` into `%2525` on a state -> path round trip.
+        const query = queryString.stringify(focusedParams, {
+          encode: false,
+          sort: false,
+        });
         if (query) {
           path += `?${query}`;
         }
@@ -431,7 +439,13 @@ function decodeParams(params: Record<string, string>) {
   const parsed: Record<string, any> = {};
 
   for (const [key, value] of Object.entries(params)) {
-    parsed[key] = decodeURIComponent(value);
+    try {
+      parsed[key] = decodeURIComponent(value);
+    } catch {
+      // Keep the raw value when the sequence is malformed (e.g. a stray `%`
+      // in a search term) instead of crashing the render with a white screen.
+      parsed[key] = value;
+    }
   }
 
   return parsed;

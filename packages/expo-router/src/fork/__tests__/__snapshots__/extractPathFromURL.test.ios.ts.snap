@@ -6,7 +6,7 @@ exports[`extractExpoPathFromURL Bare parses "custom://" 1`] = `""`;
 
 exports[`extractExpoPathFromURL Bare parses "custom:///" 1`] = `""`;
 
-exports[`extractExpoPathFromURL Bare parses "custom:///?shouldBeEscaped=x%252By%2540xxx.com" 1`] = `"?shouldBeEscaped=x+y@xxx.com"`;
+exports[`extractExpoPathFromURL Bare parses "custom:///?shouldBeEscaped=x%252By%2540xxx.com" 1`] = `"?shouldBeEscaped=x%252By%2540xxx.com"`;
 
 exports[`extractExpoPathFromURL Bare parses "custom:///test/path?foo=bar" 1`] = `"test/path?foo=bar"`;
 
@@ -16,9 +16,9 @@ exports[`extractExpoPathFromURL Bare parses "exp://127.0.0.1:19000/" 1`] = `"127
 
 exports[`extractExpoPathFromURL Bare parses "exp://127.0.0.1:19000/--/test/path?query=param" 1`] = `"127.0.0.1:19000/--/test/path?query=param"`;
 
-exports[`extractExpoPathFromURL Bare parses "exp://127.0.0.1:19000/--/test/path?shouldBeEscaped=x%252By%2540xxx.com" 1`] = `"127.0.0.1:19000/--/test/path?shouldBeEscaped=x+y@xxx.com"`;
+exports[`extractExpoPathFromURL Bare parses "exp://127.0.0.1:19000/--/test/path?shouldBeEscaped=x%252By%2540xxx.com" 1`] = `"127.0.0.1:19000/--/test/path?shouldBeEscaped=x%252By%2540xxx.com"`;
 
-exports[`extractExpoPathFromURL Bare parses "exp://127.0.0.1:19000/x?y=x%252By%2540xxx.com" 1`] = `"127.0.0.1:19000/x?y=x+y@xxx.com"`;
+exports[`extractExpoPathFromURL Bare parses "exp://127.0.0.1:19000/x?y=x%252By%2540xxx.com" 1`] = `"127.0.0.1:19000/x?y=x%252By%2540xxx.com"`;
 
 exports[`extractExpoPathFromURL Bare parses "exp://127.0.0.1:19000?query=param" 1`] = `"127.0.0.1:19000?query=param"`;
 
@@ -62,7 +62,7 @@ exports[`extractExpoPathFromURL Expo Go parses "custom://" 1`] = `""`;
 
 exports[`extractExpoPathFromURL Expo Go parses "custom:///" 1`] = `""`;
 
-exports[`extractExpoPathFromURL Expo Go parses "custom:///?shouldBeEscaped=x%252By%2540xxx.com" 1`] = `"?shouldBeEscaped=x+y@xxx.com"`;
+exports[`extractExpoPathFromURL Expo Go parses "custom:///?shouldBeEscaped=x%252By%2540xxx.com" 1`] = `"?shouldBeEscaped=x%252By%2540xxx.com"`;
 
 exports[`extractExpoPathFromURL Expo Go parses "custom:///test/path?foo=bar" 1`] = `"test/path?foo=bar"`;
 
@@ -72,9 +72,9 @@ exports[`extractExpoPathFromURL Expo Go parses "exp://127.0.0.1:19000/" 1`] = `"
 
 exports[`extractExpoPathFromURL Expo Go parses "exp://127.0.0.1:19000/--/test/path?query=param" 1`] = `"test/path?query=param"`;
 
-exports[`extractExpoPathFromURL Expo Go parses "exp://127.0.0.1:19000/--/test/path?shouldBeEscaped=x%252By%2540xxx.com" 1`] = `"test/path?shouldBeEscaped=x+y@xxx.com"`;
+exports[`extractExpoPathFromURL Expo Go parses "exp://127.0.0.1:19000/--/test/path?shouldBeEscaped=x%252By%2540xxx.com" 1`] = `"test/path?shouldBeEscaped=x%252By%2540xxx.com"`;
 
-exports[`extractExpoPathFromURL Expo Go parses "exp://127.0.0.1:19000/x?y=x%252By%2540xxx.com" 1`] = `"x?y=x+y@xxx.com"`;
+exports[`extractExpoPathFromURL Expo Go parses "exp://127.0.0.1:19000/x?y=x%252By%2540xxx.com" 1`] = `"x?y=x%252By%2540xxx.com"`;
 
 exports[`extractExpoPathFromURL Expo Go parses "exp://127.0.0.1:19000?query=param" 1`] = `"?query=param"`;
 

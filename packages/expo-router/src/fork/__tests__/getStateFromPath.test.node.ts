@@ -1,5 +1,6 @@
 import { configFromFs } from "../../utils/mockState";
 import getStateFromPath, {
+  HASH_PARAM,
   getUrlWithReactNavigationConcessions,
 } from "../getStateFromPath";
 
@@ -37,9 +38,18 @@ describe(getUrlWithReactNavigationConcessions, () => {
       ).toBe(expected);
     });
   });
+  [
+    ["", ""],
+    ["/foobar#123", "#123"],
+    ["https://acme.com/hello/world/?foo=bar#top", "#top"],
+  ].forEach(([url, expected]) => {
+    it(`preserves the hash for ${url}`, () => {
+      expect(getUrlWithReactNavigationConcessions(url).hash).toBe(expected);
+    });
+  });
 });
 
-it(`strips hashes`, () => {
+it(`preserves hashes on the focused route`, () => {
   expect(
     getStateFromPath("/hello#123", {
       screens: {
@@ -51,6 +61,9 @@ it(`strips hashes`, () => {
       {
         name: "hello",
         path: "/hello",
+        params: {
+          [HASH_PARAM]: "#123",
+        },
       },
     ],
   });
@@ -61,6 +74,7 @@ it(`strips hashes`, () => {
         name: "[hello]",
         params: {
           hello: "hello",
+          [HASH_PARAM]: "#123",
         },
         path: "/hello",
       },
@@ -68,6 +82,32 @@ it(`strips hashes`, () => {
   });
 
   // TODO: Test rest params
+});
+
+it(`keeps query params encoded and survives malformed percent sequences`, () => {
+  // The value must only be decoded once, at the hook boundary, and a stray `%`
+  // must never throw (the cold-start white screen regression).
+  const state = getStateFromPath(
+    "/search?q=100%25%20off",
+    configFromFs(["search.js"])
+  );
+
+  expect(state).toEqual({
+    routes: [
+      {
+        name: "search",
+        params: {
+          q: "100%25%20off",
+        },
+        path: "/search?q=100%25%20off",
+      },
+    ],
+  });
+
+  // A malformed sequence used to make the second decode pass throw.
+  expect(() =>
+    getStateFromPath("/search?q=50%off", configFromFs(["search.js"]))
+  ).not.toThrow();
 });
 
 it(`supports spaces`, () => {

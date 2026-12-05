@@ -54,7 +54,14 @@ export function getLinkingConfig(routes: RouteNode): ExpoLinkingOptions {
 
 export const stateCache = new Map<string, any>();
 
-/** We can reduce work by memoizing the state by the pathname. This only works because the options (linking config) theoretically never change.  */
+/**
+ * We can reduce work by memoizing the state by the pathname. This only works
+ * because the options (linking config) theoretically never change.
+ *
+ * The key is the raw, still-encoded path including its hash fragment. Keeping
+ * the hash in the key ensures an anchor-only deep link (e.g. `/list` then
+ * `/list#top`) doesn't resolve to the state cached for a different anchor.
+ */
 function getStateFromPathMemoized(
   path: string,
   options: Parameters<typeof getStateFromPath>[1]

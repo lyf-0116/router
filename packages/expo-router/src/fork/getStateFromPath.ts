@@ -48,6 +48,14 @@ type ParsedRoute = {
   params?: Record<string, any> | undefined;
 };
 
+/**
+ * Reserved param key used to carry the URL hash through React Navigation.
+ * Routers only preserve `name`/`key`/`params`, so a field stored directly on a
+ * route is lost after the first navigation; tucking the hash into params keeps
+ * it alive while anchor-only links still produce a distinct state/cache entry.
+ */
+export const HASH_PARAM = "#";
+
 export function getUrlWithReactNavigationConcessions(path: string) {
   const parsed = new URL(path, "https://acme.com");
   const pathname = parsed.pathname;
@@ -57,8 +65,10 @@ export function getUrlWithReactNavigationConcessions(path: string) {
     // The slashes are at the end, not the beginning
     nonstandardPathname:
       pathname.replace(/^\/+/g, "").replace(/\/+$/g, "") + "/",
-    // React Navigation doesn't support hashes, so here
+    // The hash cannot participate in route matching, but it must be
+    // preserved so anchor-only links produce a different navigation state.
     inputPathnameWithoutHash: path.replace(/#.*$/, ""),
+    hash: parsed.hash,
   };
 }
 
@@ -282,6 +292,7 @@ function sortConfigs(a: RouteConfig, b: RouteConfig): number {
 
 function getStateFromEmptyPathWithConfigs(
   path: string,
+  hash: string,
   configs: RouteConfig[],
   initialRoutes: InitialRouteConfig[]
 ): ResultState | undefined {
@@ -331,7 +342,7 @@ function getStateFromEmptyPathWithConfigs(
     };
   });
 
-  return createNestedStateObject(path, routes, configs, initialRoutes);
+  return createNestedStateObject(path, hash, routes, configs, initialRoutes);
 }
 
 function getStateFromPathWithConfigs(
@@ -344,6 +355,7 @@ function getStateFromPathWithConfigs(
   if (formattedPaths.nonstandardPathname === "/") {
     return getStateFromEmptyPathWithConfigs(
       formattedPaths.inputPathnameWithoutHash,
+      formattedPaths.hash,
       configs,
       initialRoutes
     );
@@ -362,6 +374,7 @@ function getStateFromPathWithConfigs(
   // This will always be empty if full path matched
   return createNestedStateObject(
     formattedPaths.inputPathnameWithoutHash,
+    formattedPaths.hash,
     routes,
     configs,
     initialRoutes
@@ -691,6 +704,7 @@ const createStateObject = (
 
 const createNestedStateObject = (
   path: string,
+  hash: string,
   routes: ParsedRoute[],
   routeConfigs: RouteConfig[],
   initialRoutes: InitialRouteConfig[]
@@ -736,6 +750,11 @@ const createNestedStateObject = (
 
   // Remove groups from the path while preserving a trailing slash.
   route.path = stripGroupSegmentsFromPath(path);
+  // Carry the hash in params (the only route data React Navigation preserves
+  // across navigations) so anchor-only links don't reuse a cached state.
+  if (hash) {
+    route.params = { ...route.params, [HASH_PARAM]: hash };
+  }
 
   const params = parseQueryParams(
     route.path,
@@ -759,7 +778,9 @@ const parseQueryParams = (
   parseConfig?: Record<string, (value: string) => any>
 ) => {
   const query = path.split("?")[1];
-  const params = queryString.parse(query);
+  // Keep the values encoded: the path is still percent-encoded at this layer.
+  // Decoding happens once, at the hook boundary (`useLocalSearchParams` etc.).
+  const params = queryString.parse(query, { decode: false });
 
   if (parseConfig) {
     Object.keys(params).forEach((name) => {

@@ -5,6 +5,7 @@ import {
 } from "@react-navigation/native";
 import React from "react";
 
+import { HASH_PARAM } from "./fork/getStateFromPath";
 import {
   store,
   useStoreRootState,
@@ -14,6 +15,44 @@ import { Router } from "./types";
 import { useDeprecated } from "./useDeprecated";
 
 type SearchParams = Record<string, string | string[]>;
+
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    // A malformed sequence (e.g. a stray `%`) must not throw during render.
+    return value;
+  }
+}
+
+function decodeSearchParams(
+  params: Record<string, any> | undefined
+): Partial<SearchParams> {
+  if (!params) {
+    return {};
+  }
+
+  return Object.entries(params).reduce<Partial<SearchParams>>(
+    (acc, [key, value]) => {
+      if (key === HASH_PARAM) {
+        // Internal hash carrier; never exposed as a search param.
+        return acc;
+      }
+      if (Array.isArray(value)) {
+        acc[key] = value.map((entry) =>
+          typeof entry === "string" ? safeDecodeURIComponent(entry) : entry
+        );
+      } else if (typeof value === "string") {
+        acc[key] = safeDecodeURIComponent(value);
+      } else {
+        // Keep non-string values (numbers, nested nav params, etc.) as-is.
+        acc[key] = value;
+      }
+      return acc;
+    },
+    {}
+  );
+}
 
 export function useRootNavigationState() {
   return useStoreRootState();
@@ -116,7 +155,11 @@ export function useSearchParams<
 export function useLocalSearchParams<
   TParams extends SearchParams = SearchParams
 >(): Partial<TParams> {
-  return (useOptionalLocalRoute()?.params ?? ({} as any)) as Partial<TParams>;
+  // Params stay encoded inside the navigation state; this hook is the single
+  // boundary where decoding happens, so values are decoded at most once.
+  return decodeSearchParams(
+    useOptionalLocalRoute()?.params
+  ) as Partial<TParams>;
 }
 
 function useOptionalLocalRoute<T extends RouteProp<ParamListBase>>():

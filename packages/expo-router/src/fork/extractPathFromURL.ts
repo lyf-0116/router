@@ -2,7 +2,16 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 import * as Linking from "expo-linking";
 import URL from "url-parse";
 
-// This is only run on native.
+/**
+ * Strip the shell of a URL (scheme/host, Expo Go `/--/` wrapper and the
+ * dev-client nested `url` query param) without decoding anything.
+ *
+ * The returned path keeps the exact percent-encoding and hash fragment of the
+ * incoming URL. Decoding is the responsibility of the hook boundary, so the
+ * same value can be fed back into `getStateFromPath` without decoding twice.
+ *
+ * This is only run on native.
+ */
 function extractExactPathFromURL(url: string): string {
   if (
     // If a universal link / app link / web URL is used, we should use the path
@@ -27,14 +36,14 @@ function extractExactPathFromURL(url: string): string {
 
     const res = Linking.parse(url);
 
-    const qs = !res.queryParams
-      ? ""
-      : Object.entries(res.queryParams)
-          .map(([k, v]) => `${k}=${v}`)
-          .join("&");
+    // Preserve the raw, encoded query string instead of re-serializing the
+    // decoded `queryParams`, otherwise values containing `%` get decoded twice.
+    const queryString = url.split("?")[1]?.split("#")[0];
+    const hash = url.split("#")[1] ? "#" + url.split("#")[1] : "";
     return (
       adjustPathname({ hostname: res.hostname, pathname: res.path || "" }) +
-      (qs ? "?" + qs : "")
+      (queryString ? "?" + queryString : "") +
+      hash
     );
   }
 
@@ -53,21 +62,16 @@ function isExpoDevelopmentClient(
 function fromDeepLink(url: string): string {
   // This is for all standard deep links, e.g. `foobar://` where everything
   // after the `://` is the path.
-  const res = new URL(url, true);
+  const res = new URL(url);
+  const parsedQuery = new URL(url, true);
 
-  if (isExpoDevelopmentClient(res)) {
-    if (!res.query || !res.query.url) {
+  if (isExpoDevelopmentClient(parsedQuery)) {
+    if (!parsedQuery.query || !parsedQuery.query.url) {
       return "";
     }
-    const incomingUrl = res.query.url;
-    return extractExactPathFromURL(decodeURI(incomingUrl));
+    const incomingUrl = parsedQuery.query.url;
+    return extractExactPathFromURL(incomingUrl);
   }
-
-  const qs = !res.query
-    ? ""
-    : Object.entries(res.query as Record<string, string>)
-        .map(([k, v]) => `${k}=${decodeURIComponent(v)}`)
-        .join("&");
 
   let results = "";
 
@@ -79,8 +83,14 @@ function fromDeepLink(url: string): string {
     results += res.pathname;
   }
 
-  if (qs) {
-    results += "?" + qs;
+  // Keep the raw query string and hash fragment intact (still encoded).
+  if (res.query) {
+    // `url-parse` keeps the leading `?` when query parsing is disabled.
+    results += res.query.startsWith("?") ? res.query : "?" + res.query;
+  }
+
+  if (res.hash) {
+    results += res.hash;
   }
 
   return results;

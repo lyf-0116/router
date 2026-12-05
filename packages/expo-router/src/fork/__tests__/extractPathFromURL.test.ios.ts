@@ -56,17 +56,70 @@ describe(extractExpoPathFromURL, () => {
       });
     });
   }
-  it(`decodes query params in bare`, () => {
+  it(`preserves encoded query params in bare`, () => {
     Constants.executionEnvironment = ExecutionEnvironment.Bare;
-    expect(extractExpoPathFromURL(`custom:///?x=%20%2B%2F`)).toEqual("?x= +/");
+    expect(extractExpoPathFromURL(`custom:///?x=%20%2B%2F`)).toEqual(
+      "?x=%20%2B%2F"
+    );
   });
-  it(`decodes query params in Expo Go`, () => {
+  it(`preserves encoded query params in Expo Go`, () => {
     Constants.executionEnvironment = ExecutionEnvironment.StoreClient;
-    expect(extractExpoPathFromURL(`custom:///?x=%20%2B%2F`)).toEqual("?x= +/");
+    expect(extractExpoPathFromURL(`custom:///?x=%20%2B%2F`)).toEqual(
+      "?x=%20%2B%2F"
+    );
     expect(
       extractExpoPathFromURL(`exp://127.0.0.1:19000/--/test/path?x=%20%2B%2F`)
-    ).toEqual("test/path?x= +/");
-    expect(extractExpoPathFromURL(`exp://x?y=%20%2B%2F`)).toEqual("?y= +/");
+    ).toEqual("test/path?x=%20%2B%2F");
+    expect(extractExpoPathFromURL(`exp://x?y=%20%2B%2F`)).toEqual(
+      "?y=%20%2B%2F"
+    );
+  });
+
+  it(`never decodes, so malformed percent sequences cannot throw`, () => {
+    // Regression: a second decode pass on a search term containing a stray `%`
+    // threw a URIError and left the app on a white screen after a cold start.
+    for (const env of [
+      ExecutionEnvironment.Bare,
+      ExecutionEnvironment.StoreClient,
+    ]) {
+      Constants.executionEnvironment = env;
+      expect(() =>
+        extractExpoPathFromURL(`custom:///search?q=50%off&ok=100%25`)
+      ).not.toThrow();
+      expect(
+        extractExpoPathFromURL(`custom:///search?q=50%off&ok=100%25`)
+      ).toEqual("search?q=50%off&ok=100%25");
+    }
+  });
+
+  it(`preserves the hash fragment`, () => {
+    Constants.executionEnvironment = ExecutionEnvironment.Bare;
+    expect(extractExpoPathFromURL(`custom:///list?sort=asc#top`)).toEqual(
+      "list?sort=asc#top"
+    );
+
+    Constants.executionEnvironment = ExecutionEnvironment.StoreClient;
+    expect(
+      extractExpoPathFromURL(`exp://127.0.0.1:19000/--/list?sort=asc#top`)
+    ).toEqual("list?sort=asc#top");
+
+    // Expo Go fallback (no `/--/` wrapper) must also keep the hash.
+    expect(extractExpoPathFromURL(`exp://127.0.0.1:19000/x?y=1#top`)).toEqual(
+      "x?y=1#top"
+    );
+  });
+
+  it(`unwraps dev-client urls without a second decode`, () => {
+    Constants.executionEnvironment = ExecutionEnvironment.Bare;
+    const nested = encodeURIComponent(`acme://search?q=50%off`);
+    // The outer wrapper is decoded once to unwrap; the inner search term keeps
+    // its stray `%` instead of throwing on a second decode pass.
+    expect(() =>
+      extractExpoPathFromURL(`scheme://expo-development-client/?url=${nested}`)
+    ).not.toThrow();
+    expect(
+      extractExpoPathFromURL(`scheme://expo-development-client/?url=${nested}`)
+    ).toEqual("search?q=50%off");
   });
 
   it(`only handles Expo Go URLs in Expo Go`, () => {
