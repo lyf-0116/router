@@ -670,6 +670,159 @@ it('matches corresponding requests with optional route parameter', async () => {
     .expect(204);
 });
 
+it('does not leak a previous layer param into an optional trailing segment that is absent', async () => {
+  const app = new Koa();
+  const metricSnapshots: Array<{
+    path: string;
+    params: Record<string, string>;
+  }> = [];
+
+  app.use(async (ctx: any, next: () => Promise<void>) => {
+    await next();
+    metricSnapshots.push({ path: ctx.path, params: { ...ctx.params } });
+  });
+
+  const gateway = new Router();
+  const tenantRouter = new Router();
+  const orderRouter = new Router();
+  const detailRouter = new Router();
+
+  const guardReads: Array<Record<string, string>> = [];
+  detailRouter.use(async (ctx: any, next: () => Promise<void>) => {
+    guardReads.push({ ...ctx.params });
+    await next();
+  });
+
+  const handlerReads: Array<{ path: string; params: Record<string, string> }> =
+    [];
+  detailRouter.get('/details{/:detailId}', (ctx: any) => {
+    handlerReads.push({ path: ctx.path, params: { ...ctx.params } });
+    ctx.body = {
+      tenantId: ctx.params.tenantId ?? null,
+      orderId: ctx.params.orderId ?? null,
+      detailId: ctx.params.detailId ?? null,
+      params: { ...ctx.params }
+    };
+  });
+
+  orderRouter.use('/orders/:orderId', detailRouter.routes());
+  tenantRouter.use('/tenants/:tenantId', orderRouter.routes());
+  gateway.use(tenantRouter.routes());
+  app.use(gateway.routes());
+
+  const server = http.createServer(app.callback());
+  try {
+    const cases = [
+      {
+        url: '/tenants/tA/orders/o1/details',
+        expected: { tenantId: 'tA', orderId: 'o1' },
+        detail: null
+      },
+      {
+        url: '/tenants/tA/orders/o1/details/d9',
+        expected: { tenantId: 'tA', orderId: 'o1', detailId: 'd9' },
+        detail: 'd9'
+      },
+      {
+        url: '/tenants/tB/orders/o2/details',
+        expected: { tenantId: 'tB', orderId: 'o2' },
+        detail: null
+      },
+      {
+        url: '/tenants/tB/orders/o2/details/100',
+        expected: { tenantId: 'tB', orderId: 'o2', detailId: '100' },
+        detail: '100'
+      }
+    ];
+
+    for (const testCase of cases) {
+      const res = await request(server).get(testCase.url).expect(200);
+
+      assert.deepStrictEqual(
+        res.body.params,
+        testCase.expected,
+        `params for ${testCase.url}`
+      );
+      assert.strictEqual(
+        res.body.detailId,
+        testCase.detail,
+        `detailId for ${testCase.url}`
+      );
+
+      const handlerRead = handlerReads.find(
+        (entry) => entry.path === testCase.url
+      );
+      assert.ok(handlerRead, `handler ran for ${testCase.url}`);
+      assert.deepStrictEqual(handlerRead?.params, testCase.expected);
+
+      const metricRead = metricSnapshots.find(
+        (entry) => entry.path === testCase.url
+      );
+      assert.ok(metricRead, `metrics logged ${testCase.url}`);
+      assert.deepStrictEqual(
+        metricRead?.params,
+        testCase.expected,
+        `metrics params for ${testCase.url}`
+      );
+    }
+
+    assert.deepStrictEqual(guardReads[0], { tenantId: 'tA', orderId: 'o1' });
+    assert.deepStrictEqual(guardReads[2], { tenantId: 'tB', orderId: 'o2' });
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+it('keeps optional absent segment params isolated across concurrent requests', async () => {
+  const app = new Koa();
+  const router = new Router();
+
+  router.get(
+    '/tenants/:tenantId/orders/:orderId/details{/:detailId}',
+    (ctx) => {
+      ctx.body = {
+        tenantId: ctx.params.tenantId,
+        orderId: ctx.params.orderId,
+        detailId: ctx.params.detailId ?? null
+      };
+    }
+  );
+
+  app.use(router.routes());
+  const server = http.createServer(app.callback());
+  try {
+    const responses = await Promise.all([
+      request(server).get('/tenants/tA/orders/o1/details'),
+      request(server).get('/tenants/tB/orders/o2/details'),
+      request(server).get('/tenants/tA/orders/o1/details/d9'),
+      request(server).get('/tenants/tC/orders/o3/details')
+    ]);
+
+    assert.deepStrictEqual(responses[0].body, {
+      tenantId: 'tA',
+      orderId: 'o1',
+      detailId: null
+    });
+    assert.deepStrictEqual(responses[1].body, {
+      tenantId: 'tB',
+      orderId: 'o2',
+      detailId: null
+    });
+    assert.deepStrictEqual(responses[2].body, {
+      tenantId: 'tA',
+      orderId: 'o1',
+      detailId: 'd9'
+    });
+    assert.deepStrictEqual(responses[3].body, {
+      tenantId: 'tC',
+      orderId: 'o3',
+      detailId: null
+    });
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
 it('executes route middleware using `app.context`', async () => {
   const app = new Koa();
   const router = new Router();

@@ -304,6 +304,64 @@ describe('Layer', () => {
 
       assert.deepStrictEqual(params, {});
     });
+
+    it('drops a stale inherited value for an optional parameter absent from the match', () => {
+      const optionalRoute = new Layer(
+        '/tenants/:tenantId/orders/:orderId/details{/:detailId}',
+        ['GET'],
+        () => {}
+      );
+      const url = '/tenants/tA/orders/o1/details';
+
+      const params = optionalRoute.params(url, optionalRoute.captures(url), {
+        tenantId: 'stale-tenant',
+        orderId: 'stale-order',
+        detailId: 'left-by-the-previous-layer'
+      });
+
+      assert.deepStrictEqual(params, { tenantId: 'tA', orderId: 'o1' });
+      assert.strictEqual('detailId' in params, false);
+    });
+
+    it('keeps an optional parameter when its segment is present', () => {
+      const optionalRoute = new Layer(
+        '/tenants/:tenantId/orders/:orderId/details{/:detailId}',
+        ['GET'],
+        () => {}
+      );
+      const url = '/tenants/tA/orders/o1/details/d9';
+
+      const params = optionalRoute.params(url, optionalRoute.captures(url), {
+        detailId: 'stale'
+      });
+
+      assert.deepStrictEqual(params, {
+        tenantId: 'tA',
+        orderId: 'o1',
+        detailId: 'd9'
+      });
+    });
+
+    it('keeps inherited parameters that the layer does not define', () => {
+      const innerRoute = new Layer(
+        '/orders/:orderId/details{/:detailId}',
+        ['GET'],
+        () => {}
+      );
+
+      const params = innerRoute.params(
+        '/orders/o1/details',
+        innerRoute.captures('/orders/o1/details'),
+        { tenantId: 'tA', requestId: 'req-1' }
+      );
+
+      assert.deepStrictEqual(params, {
+        tenantId: 'tA',
+        requestId: 'req-1',
+        orderId: 'o1'
+      });
+      assert.strictEqual('detailId' in params, false);
+    });
   });
 
   describe('Layer#url()', () => {

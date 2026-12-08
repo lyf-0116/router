@@ -187,6 +187,7 @@ export default class Layer<
     existingParameters: Record<string, string> = {}
   ): Record<string, string> {
     const parameterValues = { ...existingParameters };
+    const capturedParameterNames = new Set<string>();
 
     for (const [captureIndex, capturedValue] of captures.entries()) {
       const parameterDefinition = this.paramNames[captureIndex];
@@ -201,6 +202,20 @@ export default class Layer<
         }
 
         parameterValues[parameterName] = safeDecodeURIComponent(capturedValue);
+        if (typeof parameterName === 'string') {
+          capturedParameterNames.add(parameterName);
+        }
+      }
+    }
+
+    for (const parameterDefinition of this.paramNames) {
+      const parameterName = parameterDefinition.name;
+      if (
+        typeof parameterName === 'string' &&
+        !capturedParameterNames.has(parameterName) &&
+        Object.prototype.hasOwnProperty.call(parameterValues, parameterName)
+      ) {
+        delete parameterValues[parameterName];
       }
     }
 
